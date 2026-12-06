@@ -33,3 +33,5 @@ context_ecran()
 
 # Ne pas mettre d'autres fonctions dessous,
 #   car contexte_ecran ci-dessous est exécutée automatiquement dès que le module est chargé/importé d'une autre form
+
+# Test accès ChatGPT
