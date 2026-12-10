@@ -420,3 +420,64 @@ Priorité absolue :
 4. préserver le comportement fonctionnel existant ;
 5. conserver un code lisible par un humain ;
 6. ne modifier qu'après accord explicite.
+
+
+---
+
+## 20. Routage réel des recherches — règle ajoutée le 10 décembre 2026
+
+Distinguer trois parcours : recherche historique sans CPV, recherche CPV directe auprès d'une source, recherche CPV sur le catalogue PostgreSQL.
+
+- Ne jamais déduire le moteur réellement utilisé de la sélection CPV, du nombre de résultats, de la rapidité ou d'un indicateur d'activation.
+- Afficher le moteur par source sélectionnée, à partir du diagnostic réellement retourné par le serveur/Uplink et rattaché à la recherche en cours. Si ce diagnostic n'est pas disponible, afficher un état indéterminé ou un message neutre ; ne rien inventer.
+- Un repli vers une API directe n'est pas une recherche historique sans CPV.
+- Ne pas afficher AWS/CARIF si ces sources ne sont pas sélectionnées.
+- Réinitialiser les messages de routage à chaque nouvelle recherche et lors de la réinitialisation du formulaire ; ignorer les retours tardifs d'une tâche ancienne.
+- Les mots obligatoires restent facultatifs lorsqu'un CPV valide est sélectionné ; conserver les règles du parcours sans CPV.
+
+Références observées en production le 10 décembre 2026 : BOAMP catalogue VERSION_CERTIFIEE ; TED catalogue COUVERTURE_CONFIRMEE ; TED direct PREUVE_TED_ABSENTE. Ces libellés de journaux attestent le routage côté Pi5 mais ne prouvent pas qu'un champ équivalent existe déjà dans le contrat Anvil.
+
+## 21. Contrat Uplink et couverture du catalogue
+
+- Préserver l'Uplink existant, les callables et les contrats de données ; ne pas créer un Uplink supplémentaire pour une nouvelle source sans décision explicite.
+- Toute modification de signature, de résultat, d'état de progression ou de format d'offre nécessite une analyse des producteurs et consommateurs (Anvil, Uplink, veilles, historique, détails).
+- Coordonner les évolutions avec Codex Pi5 ; ne pas supposer que le code du Pi5 est accessible depuis le dépôt Anvil.
+- La certification et le contrôle de couverture relèvent du serveur. L'interface ne doit ni fabriquer une preuve ni décider seule de sa validité.
+- Au 10 décembre 2026, le raccordement initial TED est validé sur un périmètre exact ; une recherche de 180 jours a déclenché un repli direct alors que 365 jours étaient certifiés.
+- Objectif validé pour la suite : exploiter une sous-période entièrement couverte sans nouvel appel API lorsque le serveur démontre sa couverture et sa fraîcheur. Couverture géographique et CPV à développer et tester côté serveur, sans présumer leur disponibilité.
+- Conserver les critères effectivement utilisés, y compris les CPV, les dates, les départements et les filtres ; ne pas modifier silencieusement le périmètre.
+- Ne jamais contourner un refus de certification, désactiver une protection ou présenter une couverture inconnue comme complète.
+
+## 22. Statuts de collecte, progression et annulation
+
+- Distinguer une collecte complète sans offre, une collecte complète avec offres, une collecte partielle, un échec et une annulation. Ne pas assimiler zéro résultat à une collecte réussie sans diagnostic.
+- Préserver les statuts par source, notamment lorsqu'une recherche multi-sources se termine malgré une source indisponible.
+- Utiliser uniquement des pourcentages calculés à partir d'un total fiable ; sinon conserver une progression indéterminée.
+- Garder les messages utilisateur courts, sans redondance avec les jauges. Conserver les diagnostics techniques côté serveur sans exposer de secrets.
+- Vérifier le bouton Arrêt, les retours tardifs, la réinitialisation des critères et la restauration fidèle de la dernière recherche.
+- Tester les parcours interactifs et les veilles séparément ; le succès d'une recherche interactive ne certifie pas les veilles.
+
+## 23. Validation fonctionnelle et dédoublonnage
+
+Avant de déclarer un raccordement validé, distinguer les tests de recette, les tests de production et les tests navigateur. Pour un connecteur à catalogue, vérifier un périmètre certifié, une recherche combinée, la cohabitation multi-sources et un repli non certifié. Confirmer le moteur par les diagnostics Uplink ; un nombre d'offres identique ne suffit pas.
+
+- Vérifier les identifiants, les liens, l'ouverture des détails, les champs de description, les surbrillances et la provenance des offres.
+- Préserver les informations de provenance de toutes les sources fusionnées ; ne pas fusionner automatiquement des avis sur la seule ressemblance du titre.
+- Vérifier les fusions nouvelles et les doublons résiduels à partir de références officielles et des données disponibles.
+- Réutiliser les attestations et tests déjà valides si les dépendances, versions et conditions sont inchangées ; rejouer les contrôles réellement affectés.
+- Ne pas qualifier une source de validée individuellement si seul le résultat global est attesté.
+
+Repères du 10 décembre 2026, CPV 80562000 : TED seul 365 jours = 11 offres via PostgreSQL ; BOAMP + TED = 21 + 11 publications, 9 fusions, 23 offres ; quatre plateformes = 23 offres (statut individuel AWS/CARIF non attesté) ; TED seul 180 jours = 8 offres via API directe. Repères historiques à données constantes, pas des valeurs à coder en dur. La neuvième fusion et les doublons résiduels restent à examiner.
+
+## 24. Coordination ChatGPT / Codex Pi5 / Codex Anvil et retour d'expérience
+
+- Consulter les référentiels RAO applicables avant chaque intervention. Signaler les contradictions et vérifier l'état réel du code avant d'agir ; ne pas supposer que les documents de l'autre dépôt sont présents localement.
+- ChatGPT pilote la conception, les décisions et la documentation ; Codex Anvil intervient sur l'application ; Codex Pi5 intervient sur le catalogue, les connecteurs et l'Uplink. Ces responsabilités n'autorisent aucune modification hors du périmètre approuvé.
+- Les consignes destinées à Codex Pi5 commencent par `cd /mnt/ssd-prog/home/jmm/Codex/RAO`.
+- Regrouper les diagnostics utiles et limiter les rapports redondants pour économiser le quota Codex, sans supprimer les preuves de validation nécessaires.
+- Lors d'une erreur significative, documenter symptôme, cause vérifiée, correction, prévention et tests de non-régression. Distinguer hypothèse et fait établi.
+- Les incidents TED ont démontré l'importance des chemins réels de production, des permissions, des manifestes d'intégrité et des dépendances après migration. Une validation isolée n'est pas une validation complète du parcours réel.
+- Ne pas modifier les sauvegardes, les secrets, les rôles, les services Pi5 ou les migrations PostgreSQL depuis une intervention Anvil sans autorisation et coordination explicites.
+- Après une intervention autorisée, transmettre les fichiers concernés, les changements, les tests réellement exécutés, les réserves, les effets de bord, les décisions et les actions restantes. Actualiser les référentiels sur accord ; respecter la section 18 pour Git.
+- Priorités validées au 10 décembre 2026 : consolider les référentiels, finaliser TED et les sauvegardes (architecture cible Pi5/HP/OneDrive sans USB pour RAO, à vérifier et documenter), puis engager les nouvelles plateformes. Ne pas confondre raccordement technique initial TED validé et exploitation autonome définitive.
+
