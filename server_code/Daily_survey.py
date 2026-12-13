@@ -540,13 +540,14 @@ def repondre_erreur_veille_cpv(message):
 
 @anvil.server.callable(require_user=True)
 @Maintenance_RAO.proteger_operation("veille_cpv")
-def enregistrer_daily_survey_cpv(cpv_selectionnes, sources, departements=None, mots_exclus=None, mots_obligatoires=None, mots_ou=None):
+def enregistrer_daily_survey_cpv(cpv_selectionnes, sources, departements=None, mots_exclus=None, mots_obligatoires=None, mots_ou=None) -> dict:
     """Crée ou réactive une veille quotidienne CPV pour l'utilisateur connecté.
 
     Paramètres
     ----------
     cpv_selectionnes : list[str]
-        De 1 à 100 entrées CPV officielles ; doublons retirés dans l'ordre saisi.
+        Jusqu'à 100 entrées CPV officielles, dédupliquées. Vide pour BOAMP/TED
+        seuls avec au moins une expression positive.
     sources : list[str] ou str
         Sources parmi BOAMP, TED, AWS et CARIF ; au moins une est requise.
     departements, mots_exclus : str, list[str] ou None
@@ -579,12 +580,15 @@ def enregistrer_daily_survey_cpv(cpv_selectionnes, sources, departements=None, m
         return repondre_erreur_veille_cpv("Adresse e-mail utilisateur inexploitable.")
 
     try:
-        codes_cpv_valides = CPV_Metier.valider_codes_selectionnes(cpv_selectionnes)
         sources_normalisees = normaliser_sources_cpv(sources)
         departements_normalises = normaliser_departements_cpv(departements)
         exclusions_normalisees = normaliser_exclusions_cpv(mots_exclus)
         obligations_normalisees = normaliser_mots_obligatoires_cpv(mots_obligatoires)
         mots_ou_normalises = normaliser_mots_ou_cpv(mots_ou)
+        autoriser_vide = CPV_Metier.autoriser_recherche_sans_cpv(
+            sources_normalisees, *obligations_normalisees, *mots_ou_normalises
+        )
+        codes_cpv_valides = CPV_Metier.valider_codes_selectionnes(cpv_selectionnes, autoriser_vide=autoriser_vide)
     except (CPV_Metier.ErreurValidationCPV, ErreurValidationVeilleCPV) as erreur:
         return repondre_erreur_veille_cpv(str(erreur))
 

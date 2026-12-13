@@ -7,7 +7,7 @@ from . import Variables_globales, CPV_API, CatalogueRecetteV3
 
 
 @anvil.server.callable
-def initialiser_form_search(inclure_offres=False):
+def initialiser_form_search(inclure_offres=False) -> dict:
     """
     Renvoie au client les données nécessaires à l'ouverture de la Form Search :
     - l'utilisateur connecté ;
@@ -61,7 +61,7 @@ def initialiser_form_search(inclure_offres=False):
         }
 
         # Résolution depuis la référence, sans stocker les libellés dans histo.
-        if histo["mode_recherche"] == "cpv":
+        if histo["mode_recherche"] == "cpv" and histo["cpv_selectionnes"]:
             resolution = CPV_API.obtenir_libelles_cpv(
                 histo["cpv_selectionnes"]
             )

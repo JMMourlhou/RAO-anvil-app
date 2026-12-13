@@ -3,7 +3,7 @@ import anvil.users
 import anvil.tables as tables
 from anvil.tables import app_tables
 
-from . import CPV_API
+from . import CPV_API, CPV_Metier
 
 
 def nettoyer_valeur_pour_histo(valeur):
@@ -84,7 +84,7 @@ def backup_requete(
     cpv_selectionnes,
     statut_collecte=None,
     message_collecte=""
-):
+) -> dict:
     """Enregistre la dernière recherche et incrémente sa révision.
 
     Reçoit les critères figés, les offres et les codes CPV.
@@ -118,10 +118,13 @@ def backup_requete(
     if date_heure is None:
         return refuser("La date de recherche est manquante.")
 
+    sources_nettoyees = nettoyer_sources(sources)
+
     # Une recherche classique efface la sélection CPV précédente.
     codes_cpv = []
     if mode_recherche == "cpv":
-        validation = CPV_API.valider_selection_cpv(cpv_selectionnes)
+        autoriser_vide = CPV_Metier.autoriser_recherche_sans_cpv(sources_nettoyees, mots_cles, mots_ou)
+        validation = CPV_API.valider_selection_cpv(cpv_selectionnes, autoriser_vide=autoriser_vide)
         if not validation["ok"]:
             return refuser(validation["message"])
         codes_cpv = validation["codes"]
@@ -142,7 +145,6 @@ def backup_requete(
         if not isinstance(offre, dict):
             return refuser("Une offre est invalide : sauvegarde refusée sans modification de l'historique.")
 
-    sources_nettoyees = nettoyer_sources(sources)
     offres_nettoyees = nettoyer_offres_pour_histo(offres)
 
     # Recherche et création conditionnelle dans une transaction standard.

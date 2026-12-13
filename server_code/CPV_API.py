@@ -48,17 +48,18 @@ def obtenir_libelles_cpv(codes):
     return {"ok": True, "resultats": resultats_cpv, "message": ""}
 
 
-def valider_selection_cpv(codes):
+def valider_selection_cpv(codes, autoriser_vide=False) -> dict:
     """Valide côté serveur une sélection avant une future sauvegarde.
 
     Paramètre : codes (list[str]), de 1 à 100 entrées de huit chiffres.
+    autoriser_vide=True accepte une liste vide.
     Retour : dict avec ok (bool), codes (list[str] dédupliquée), message (str).
     Entrée invalide : ok=False, codes=[], message explicatif.
     Fonction interne non callable ; elle n'effectue aucune sauvegarde.
     Les erreurs inattendues sont propagées.
     """
     try:
-        codes_selectionnes = CPV_Metier.valider_codes_selectionnes(codes)
+        codes_selectionnes = CPV_Metier.valider_codes_selectionnes(codes, autoriser_vide=autoriser_vide)
     except CPV_Metier.ErreurValidationCPV as erreur:
         return {"ok": False, "codes": [], "message": str(erreur)}
     return {"ok": True, "codes": codes_selectionnes, "message": ""}

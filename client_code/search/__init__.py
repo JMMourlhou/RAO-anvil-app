@@ -46,7 +46,7 @@ class search(searchTemplate):
         self.data_grid_2.rows_per_page = 5
         self._catalogue_v4_actif = False
         self.drop_down_moteur_catalogue.visible = False
-        self.label_route_moteur.text = "Moteur historique."
+        self.label_route_moteur.text = ""
         self.initialiser_selecteur_cpv()
         afficher_temps("init_components", t)
 
@@ -210,16 +210,6 @@ class search(searchTemplate):
         # Utilisateur et base_app
         # ================================================================
     
-        self._catalogue_v4_actif = donnees_initiales.get("catalogue_v4_active") is True
-        if self._catalogue_v4_actif:
-            self.drop_down_moteur_catalogue.items = [
-                ("PostgreSQL BOAMP/TED (par défaut)", "postgresql"),
-                ("Historique — secours BOAMP/TED", "historique"),
-            ]
-            self.drop_down_moteur_catalogue.selected_value = "postgresql"
-            self.drop_down_moteur_catalogue.visible = True
-            self.label_route_moteur.text = "Catalogue PostgreSQL disponible pour les CPV BOAMP/TED."
-
         self.user = donnees_initiales.get("user")
         self.base_app = donnees_initiales.get("base_app") or ""
     
@@ -305,7 +295,9 @@ class search(searchTemplate):
             self.text_box_mots_obligatoires_cpv.text = "Formation"
             self.text_box_mot_ou.text = "sst, mac, psc, pse1, pse2, aipr, habilitation"
             self.text_box_mots_exclus.text = "Information, Déformation"
-            self.text_box_nb_jours.text = "30"
+            self._duree_par_defaut = True
+            self.actualiser_duree_par_defaut()
+            self.multi_select_drop_down_platformes.set_event_handler("change", self.actualiser_duree_par_defaut)
             self.text_box_departements.text = None
     
             self.histo_id = None
@@ -332,6 +324,7 @@ class search(searchTemplate):
             mode_recherche = derniere_ligne["mode_recherche"]
 
             if mode_recherche == "cpv":
+                self.label_route_moteur.text = "Moteur de la recherche sauvegardée indéterminé."
                 self.cpv_selectionnes = [
                     dict(prestation)
                     for prestation in derniere_ligne["prestations_cpv"]
@@ -710,11 +703,17 @@ class search(searchTemplate):
             Notification("Recherche déjà en cours...", timeout=2).show()
             return
 
-        if bool(self.cpv_selectionnes):
+        self.label_route_moteur.text = ""
+        selected_platformes = list(self.multi_select_drop_down_platformes.selected or [])
+        if not selected_platformes:
+            afficher_avertissement("Sélectionnez au moins une plateforme.", titre="Plateforme requise")
+            return
+
+        if self.cpv_selectionnes or self.sources_boamp_ted(selected_platformes):
             self.lancer_recherche_offres_cpv()
             return
 
-        self.label_route_moteur.text = "Moteur historique — recherche sans CPV ; PostgreSQL exige une sélection CPV."
+        self.label_route_moteur.text = "Moteur historique."
 
         # --- Lecture des champs ---
         mots_obligatoires_texte = self.text_box_mots_obligatoires_cpv.text or ""
@@ -743,38 +742,12 @@ class search(searchTemplate):
             return
 
         try:
-            periode = int(self.text_box_nb_jours.text)
-        except Exception:
-            afficher_information(
-                "Le nombre de jours doit être un nombre entier.",
-                titre="Valeur incorrecte"
-            )
+            periode = self.lire_periode_recherche(selected_platformes)
+        except ValueError as erreur:
+            afficher_information(str(erreur), titre="Valeur incorrecte")
             self.text_box_nb_jours.focus()
             return
 
-        if periode < 1:
-            periode = 1
-            self.text_box_nb_jours.text = "1"
-
-        if periode > 365:
-            periode = 365
-            self.text_box_nb_jours.text = "365"
-            Notification("La période a été limitée à 365 jours.", timeout=3).show()
-
-
-        selected_platformes = self.multi_select_drop_down_platformes.selected
-
-        if not selected_platformes:
-            afficher_avertissement(
-                "Sélectionnez au moins une plateforme.",
-                titre="Plateforme requise"
-            )
-            return
-            
-        # --- L’ancienne recherche ne doit plus permettre
-        #     la création d’une veille.
-  
-        
         # --- Construction des requêtes envoyées aux sources ---
         # Important : cette fonction doit maintenant renvoyer large.
         # Exemple : formation + sst/mac/pse1/pse2 => ['formation']
@@ -921,34 +894,47 @@ class search(searchTemplate):
                 expressions.append(expression)
         return expressions
 
-    def preparer_criteres_recherche_cpv(self):
-        """Collecte les critères manuels CPV sans validation métier officielle.
+    def sources_boamp_ted(self, sources):
+        return isinstance(sources, list) and bool(sources) and all(source in ("BOAMP", "TED") for source in sources)
 
-        Aucun paramètre. Retour : dict d'arguments pour le callable.
-        Lève ValueError si CPV/sources absents ou période non entière.
-        La période conserve les bornes manuelles 1 à 365 jours.
-        """
-        if not self.cpv_selectionnes:
-            raise ValueError("Sélectionnez au moins une prestation CPV.")
+    def actualiser_duree_par_defaut(self, **event_args):
+        """Change la durée proposée tant qu’aucune durée n’a été saisie."""
+        if self._duree_par_defaut:
+            sources = self.multi_select_drop_down_platformes.selected
+            self.text_box_nb_jours.text = "365" if self.sources_boamp_ted(sources) else "30"
+
+    def lire_periode_recherche(self, sources):
+        """Lit la durée manuelle et refuse une durée incompatible avec les sources."""
+        try:
+            periode = int(str(self.text_box_nb_jours.text).strip())
+        except ValueError:
+            raise ValueError("Le nombre de jours doit être un nombre entier.")
+        if periode < 1:
+            raise ValueError("Le nombre de jours doit être supérieur à zéro.")
+        if periode > 365 and not self.sources_boamp_ted(sources):
+            raise ValueError("Limitez la période à 365 jours pour une recherche incluant AWS-Achat ou CARIF-OREF.")
+        return periode
+
+    def preparer_criteres_recherche_cpv(self):
+        """Fige les critères du moteur CPV et lève ValueError si la saisie est invalide."""
         sources = list(self.multi_select_drop_down_platformes.selected or [])
         if not sources:
             raise ValueError("Sélectionnez au moins une plateforme.")
-        try:
-            periode = int(str(self.text_box_nb_jours.text).strip())
-        except (ValueError, TypeError):
-            raise ValueError("Le nombre de jours doit être un nombre entier.")
-        periode = max(1, min(periode, 365))
-        self.text_box_nb_jours.text = str(periode)
-        codes_cpv = []
-        for cpv_selectionne in self.cpv_selectionnes:
-            codes_cpv.append(cpv_selectionne["code"])
+        mots_obligatoires = self.decouper_saisie_recherche_cpv(self.text_box_mots_obligatoires_cpv.text)
+        mots_ou = self.decouper_saisie_recherche_cpv(self.text_box_mot_ou.text)
+        codes_cpv = [prestation["code"] for prestation in self.cpv_selectionnes]
+        if not codes_cpv:
+            if not self.sources_boamp_ted(sources):
+                raise ValueError("Sélectionnez au moins une prestation CPV.")
+            if not mots_obligatoires and not mots_ou:
+                raise ValueError("Sélectionnez un CPV ou saisissez au moins un mot obligatoire ou facultatif.")
         return {
             "cpv_selectionnes": codes_cpv,
             "departements": self.decouper_saisie_recherche_cpv(self.text_box_departements.text),
-            "filtre_jours": periode,
+            "filtre_jours": self.lire_periode_recherche(sources),
             "sources": sources,
-            "mots_obligatoires": self.decouper_saisie_recherche_cpv(self.text_box_mots_obligatoires_cpv.text),
-            "mots_ou": self.decouper_saisie_recherche_cpv(self.text_box_mot_ou.text),
+            "mots_obligatoires": mots_obligatoires,
+            "mots_ou": mots_ou,
             "mots_exclus": self.decouper_saisie_recherche_cpv(self.text_box_mots_exclus.text),
         }
 
@@ -988,10 +974,10 @@ class search(searchTemplate):
         self.afficher_offres([])
         self.checkbox_on_off.visible = False
         self._annulation_recherche_demandee = False
-        if self.utiliser_catalogue_postgresql(criteres):
-            self.lancer_recherche_catalogue(criteres)
-            return
-        self.label_route_moteur.text = "Moteur historique — critères conservés ; AWS/CARIF inchangés."
+        moteur_commun = self.sources_boamp_ted(criteres["sources"])
+        self.label_route_moteur.text = (
+            "Moteur déterminé par le serveur." if moteur_commun else "Moteur historique."
+        )
         task_recue = None
         inscription_refusee = False
         message_refus = ""
@@ -1069,7 +1055,16 @@ class search(searchTemplate):
         try:
             if not isinstance(resultat, dict) or type(resultat.get("ok")) is not bool:
                 raise ValueError("Réponse de recherche CPV invalide.")
-            # L'absence du champ conserve le protocole des anciens moteurs.
+            sources = self._ctx_recherche.get("sources", [])
+            moteur_commun = (
+                self.sources_boamp_ted(sources)
+                and not self._ctx_recherche.get("moteur_recherche")
+            )
+            if moteur_commun and isinstance(sources, list):
+                # Le champ global est attribuable à une source uniquement si elle est seule.
+                moteur = resultat.get("moteur_recherche")
+                libelle = "Catalogue PostgreSQL" if len(sources) == 1 and moteur == "catalogue_pg" else "moteur indéterminé"
+                self.label_route_moteur.text = " · ".join(f"{source} — {libelle}" for source in sources)
             statut_collecte = resultat.get("statut_collecte")
             if "statut_collecte" in resultat and (
                 not isinstance(statut_collecte, str)
@@ -1080,6 +1075,13 @@ class search(searchTemplate):
             if message_collecte is not None and not isinstance(message_collecte, str):
                 raise ValueError("Message de collecte CPV invalide.")
             message_collecte = (message_collecte or "").strip()
+            if moteur_commun and resultat["ok"] and statut_collecte is None:
+                self.afficher_progression_recherche(
+                    ligne_1="Statut de collecte indisponible",
+                    ligne_2=message_collecte or "Le serveur n’a pas confirmé l’état de la collecte.",
+                    etat="error", afficher_jauges=False,
+                )
+                return
             if not resultat["ok"] or statut_collecte == "echouee":
                 self.list_offres = []
                 self.afficher_offres([])
@@ -1869,6 +1871,7 @@ class search(searchTemplate):
             return
 
         self.list_offres = []
+        self.label_route_moteur.text = ""
         # L'affichage vide ne représente plus les offres sauvegardées.
         self._offres_correspondent_histo = False
 
@@ -1889,6 +1892,7 @@ class search(searchTemplate):
         """
 
         self.list_offres = []
+        self.label_route_moteur.text = ""
         # Conserver l'historique même si ce parcours est réutilisé plus tard.
         self._offres_correspondent_histo = False
 
@@ -2909,7 +2913,9 @@ class search(searchTemplate):
 
 
     def text_box_mot_clef_change(self, **event_args):
-        """This method is called when the text in this component is edited."""
+        """Actualise le bouton et conserve une durée saisie manuellement."""
+        if event_args.get("sender") is self.text_box_nb_jours:
+            self._duree_par_defaut = False
         self.maj_bouton_recherche_visible()
 
    
@@ -3906,7 +3912,7 @@ class search(searchTemplate):
                 "La veille quotidienne peut être créée uniquement "
                 "après une recherche ayant trouvé au moins une offre.\n\n"
                 "Si aucun résultat n'est trouvé, essayez d'élargir temporairement "
-                "la période de recherche, jusqu'à 365 jours, afin de vérifier que "
+                "la période de recherche afin de vérifier que "
                 "vos critères correspondent bien à des appels d'offres existants.",
                 titre="Veille quotidienne",
             )

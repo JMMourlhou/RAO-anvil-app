@@ -136,17 +136,26 @@ def rechercher_dans_catalogue_avec_total(terme, limite=10):
     return codes_resultats, total_resultats
 
 
-def valider_codes_selectionnes(codes):
+def autoriser_recherche_sans_cpv(sources, *criteres_positifs):
+    """Vérifie les sources normalisées et la présence d'une expression ET ou OU."""
+    return bool(sources) and all(source in ("BOAMP", "TED") for source in sources) and any(
+        isinstance(critere, str) and re.search(r"[^\s,;]", critere)
+        for critere in criteres_positifs
+    )
+
+
+def valider_codes_selectionnes(codes, autoriser_vide=False):
     """Valide une sélection de 1 à 100 codes officiels et retire les doublons.
 
     Paramètre : codes (list[str]), codes strictement composés de huit chiffres.
     Retour : nouvelle list[str], dans l'ordre de la première occurrence.
-    Erreurs : ErreurValidationCPV si liste vide, trop longue, mauvais type,
+    autoriser_vide=True accepte une liste vide.
+    Erreurs : ErreurValidationCPV si liste vide non autorisée, trop longue, mauvais type,
     format invalide ou code inconnu. Aucun résultat partiel n'est retourné.
     """
     if not isinstance(codes, list):
         raise ErreurValidationCPV("La sélection doit être une liste de chaînes.")
-    if not codes:
+    if not codes and autoriser_vide is not True:
         raise ErreurValidationCPV("Sélectionnez au moins un code CPV.")
     if len(codes) > NOMBRE_CODES_MAXIMAL:
         raise ErreurValidationCPV("La sélection est limitée à 100 entrées.")
